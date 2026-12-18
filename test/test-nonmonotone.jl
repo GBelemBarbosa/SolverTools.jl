@@ -1,27 +1,31 @@
 # GLL and ZH keep a reference for step acceptance.
-# A rejected trial must not call update_nm!.
+# The solver calls update! only for the steps it accepts.
 
 @testset "window and convex combination" begin
   window = GLL(Float64, 3)
-  set_nm!(window, 10)
+  initialize!(window, 10.0)
   @test reference(window) == 10
-  update_nm!(window, 8)
+  update!(window, 8.0)
   @test window.hist == [10, 8, -Inf]
   @test reference(window) == 10
-  update_nm!(window, 7)
-  update_nm!(window, 6)
+  update!(window, 7.0)
+  update!(window, 6.0)
   @test window.hist == [6, 8, 7]
   @test reference(window) == 8
 
   monotone = GLL(Float64, 1)
-  set_nm!(monotone, 3)
-  update_nm!(monotone, 1)
+  initialize!(monotone, 3.0)
+  update!(monotone, 1.0)
   @test reference(monotone) == 1
 
   zhref = ZH(Float64, 0.5)
-  set_nm!(zhref, 10)
-  update_nm!(zhref, 8)
+  initialize!(zhref, 10.0)
+  update!(zhref, 8.0)
   @test reference(zhref) == 9
+
+  # The objective must have the element type of the reference.
+  @test_throws MethodError initialize!(GLL(Float64, 2), 1)
+  @test_throws MethodError update!(ZH(Float32, 0.5), 1.0)
 end
 
 
@@ -44,78 +48,11 @@ end
   @test_throws ArgumentError acceptance(Float64, 0, 1)
 end
 
-@testset "line searches compare with the reference" begin
-  # h(t) = (0.1 - t)^2 increases at t = 1, so a monotone search backtracks.
-  # A reference of 1 accepts that step.
-  nlp = ADNLPModel(x -> x[1]^2, [0.1])
-  lm = LineModel(nlp, nlp.meta.x0, [-1.0])
-  slope = grad(lm, 0.0)
-  g = zeros(1)
-  h₀ = obj(lm, 0.0)
-
-  nm = GLL(Float64, 2)
-  set_nm!(nm, 1.0)
-  t, _, ht, nbk, nbW = armijo_wolfe(lm, nm, slope, g)
-  @test t == 1
-  @test nbk == 0
-  @test nbW == 0
-  @test nm.hist[2] == ht
-  @test reference(nm) == 1
-
-  tmono, _, _, nbkmono, _ = armijo_wolfe(lm, h₀, slope, g)
-  @test nbkmono > 0
-  @test tmono < 1
-
-  nmfail = GLL(Float64, 2)
-  set_nm!(nmfail, h₀)
-  hist = copy(nmfail.hist)
-  armijo_wolfe(lm, nmfail, slope, g; bk_max = 0)
-  @test nmfail.hist == hist
-  @test nmfail.pos == 1
-
-  nm = GLL(Float64, 2)
-  set_nm!(nm, 1.0)
-  t, ht, nbk, nbG = armijo_goldstein(lm, nm, slope)
-  @test t == 1
-  @test nbk == 0
-  @test nbG == 0
-  @test nm.hist[2] == ht
-
-  nmfail = GLL(Float64, 2)
-  set_nm!(nmfail, h₀)
-  hist = copy(nmfail.hist)
-  armijo_goldstein(lm, nmfail, slope; bk_max = 0)
-  @test nmfail.hist == hist
-  @test nmfail.pos == 1
-end
-
-@testset "update_nm = false leaves the reference to the caller" begin
-  nlp = ADNLPModel(x -> x[1]^2, [0.1])
-  lm = LineModel(nlp, nlp.meta.x0, [-1.0])
-  slope = grad(lm, 0.0)
-  g = zeros(1)
-
-  nm = GLL(Float64, 2)
-  set_nm!(nm, 1.0)
-  hist = copy(nm.hist)
-  t, _, ht, _, _ = armijo_wolfe(lm, nm, slope, g; update_nm = false)
-  @test t == 1
-  @test nm.hist == hist
-  @test nm.pos == 1
-  t, ht, _, _ = armijo_goldstein(lm, nm, slope; update_nm = false)
-  @test t == 1
-  @test nm.hist == hist
-  @test nm.pos == 1
-  # Same step as the h₀ method with h₀ = reference(nm).
-  @test armijo_wolfe(lm, nm, slope, g; update_nm = false) == armijo_wolfe(lm, reference(nm), slope, g)
-  @test armijo_goldstein(lm, nm, slope; update_nm = false) == armijo_goldstein(lm, reference(nm), slope)
-end
-
-struct BareNmref <: Nmref{Float64} end
+struct BareReference <: NonMonotoneReference{Float64} end
 
 @testset "a custom reference must implement the three methods" begin
-  bare = BareNmref()
-  @test_throws ArgumentError set_nm!(bare, 0.0)
+  bare = BareReference()
+  @test_throws ArgumentError initialize!(bare, 0.0)
   @test_throws ArgumentError reference(bare)
-  @test_throws ArgumentError update_nm!(bare, 0.0)
+  @test_throws ArgumentError update!(bare, 0.0)
 end
