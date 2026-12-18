@@ -42,10 +42,11 @@ end
     GLL(T, m)
     GLL(nlp, m)
 
-Grippo–Lampariello–Lucidi window of length `m`. The reference is the largest
+Grippo–Lampariello–Lucidi window of length `m ≥ 1`. The reference is the largest
 value stored in the `hist` attribute. `m == 1` means that the acceptance criterion is monotone.
 `hist` holds the last accepted objective.
 Rejected steps are not recorded.
+`m < 1` throws an `ArgumentError`.
 `nlp` is an `AbstractNLPModel`; its element type is used in place of `T`.
 """
 mutable struct GLL{T <: Real} <: NonMonotoneReference{T}
@@ -82,6 +83,8 @@ end
     ZH(nlp, τ)
 
 Zhang–Hager reference, the fixed-τ version: Cₖ = τ f(xₖ) + (1 - τ) Cₖ₋₁, with C₀ = f(x₀).
+`τ` must be in (0, 1]: `τ = 1` is the monotone reference, and `τ = 0` would keep C₀ forever.
+`τ` outside (0, 1] throws an `ArgumentError`.
 `nlp` is an `AbstractNLPModel`; its element type is used in place of `T`.
 """
 mutable struct ZH{T <: Real} <: NonMonotoneReference{T}
@@ -90,7 +93,7 @@ mutable struct ZH{T <: Real} <: NonMonotoneReference{T}
 end
 
 function ZH(::Type{T}, τ::Real) where {T <: Real}
-  0 ≤ τ ≤ 1 || throw(ArgumentError("τ must be in [0, 1]"))
+  0 < τ ≤ 1 || throw(ArgumentError("τ must be in (0, 1]"))
   return ZH{T}(zero(T), T(τ))
 end
 
@@ -113,15 +116,16 @@ end
 """
     acceptance(T, m, τ)
 
-`m > 1` selects [`GLL`](@ref) of length `m`. Otherwise `τ != 1` selects [`ZH`](@ref).
-Otherwise the reference is monotone, [`GLL`](@ref) of length 1.
+Accepts `m ≥ 1` and `τ` in (0, 1].
+`m > 1` selects [`GLL`](@ref) of length `m`, and `τ` is ignored.
+Otherwise `τ != 1` selects [`ZH`](@ref). Otherwise the reference is monotone, [`GLL`](@ref) of length 1.
+`m < 1`, or `m == 1` with `τ` outside (0, 1], throws an `ArgumentError`.
 """
 function acceptance(::Type{T}, m::Int, τ::Real) where {T <: Real}
   m ≥ 1 || throw(ArgumentError("m must be ≥ 1"))
   if m > 1
     return GLL(T, m)
   elseif τ != 1
-    0 ≤ τ ≤ 1 || throw(ArgumentError("τ must be in [0, 1]"))
     return ZH(T, τ)
   else
     return GLL(T, 1)

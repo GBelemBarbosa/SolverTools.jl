@@ -45,6 +45,9 @@ end
   @test_throws ArgumentError GLL(Float64, 0)
   @test_throws ArgumentError ZH(Float64, 2)
   @test_throws ArgumentError ZH(Float64, -0.1)
+  @test_throws ArgumentError ZH(Float64, 0)
+  @test ZH(Float64, 1).τ == 1
+  @test_throws ArgumentError acceptance(Float64, 1, 0)
   @test_throws ArgumentError acceptance(Float64, 0, 1)
 end
 
